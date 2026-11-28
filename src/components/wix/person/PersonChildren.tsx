@@ -154,7 +154,7 @@ export function PersonChildren({ person, byId, assets, design, slots }: Props) {
                   <CmsImage src={block.partnerPhoto} alt={block.partnerPhoto.alt || block.note?.name || ""} width={148} height={168} sizes="74px" />
                 </span>
               )}
-              {slot && <PartnerSlot path={slot.path} block={slot.key} filled={Boolean(block.partnerPhoto?.url)} follow={`partner-${keyPart(block.key)}`} />}
+              {slot && <PartnerSlot path={slot.path} block={slot.key} filled={Boolean(block.partnerPhoto?.url)} follow={`partner-${keyPart(block.key)}`} who={plain(block.family?.name ?? block.note?.name ?? "") || undefined} />}
               {block.tiles.length > 0 ? (
                 <ul className="wix-person-kids">
                   {block.tiles.map(({ child, image, edit, listed, pagePhoto }) => (

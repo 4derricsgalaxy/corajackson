@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from "reac
 import { createPortal } from "react-dom";
 import { failText, plainError, sendForm } from "@/lib/net";
 import { HeicDecodeError, MAX_RAW_BYTES, PHOTO_ACCEPT, isHeicFile, preparePhoto } from "@/lib/photos/prepare";
+import { FamilyPhotoPicker } from "@/components/photos/FamilyPhotoPicker";
 
 /**
  * Edit mode only, on the pages the signed-in editor may change: "plug and play" slots in the Children section.
@@ -294,11 +295,13 @@ export function KidTools({ path, child, name, hasPagePhoto, removable, follow, b
   useEffect(() => { busyRef.current = save.busy; }, [save.busy]);
   const box = useRef<HTMLSpanElement>(null);
   const done = (ok: boolean) => { if (ok) setOpen(false); };
-  const picker = usePicker((f) => void save.run(async () => {
-    const p = await pickPicture(f);
-    if (p.preview) URL.revokeObjectURL(p.preview);
-    await send(path, "child-photo", { child, file: p.blob }, "change this photo");
-  }).then(done));
+  const [choosing, setChoosing] = useState(false);
+  const router = useRouter();
+  // the photo chooser saves on its own (one click) and shows its own errors; then the page re-reads Snackbox
+  const sendPhoto = async (fields: Fields) => {
+    await send(path, "child-photo", { child, ...fields }, "change this photo");
+    router.refresh();
+  };
 
   // one menu at a time: a click anywhere else closes it
   useEffect(() => {
@@ -319,10 +322,22 @@ export function KidTools({ path, child, name, hasPagePhoto, removable, follow, b
       <button type="button" className="kid-tools-open" onClick={() => setOpen((v) => !v)} aria-expanded={open} title={`Change ${name}'s photo or name`}>
         {save.busy ? "…" : "✎"}
       </button>
-      {picker.el}
+      {choosing && (
+        <FamilyPhotoPicker
+          title={`Photo of ${name} on this page`}
+          who={name}
+          onPick={(p) => sendPhoto({ asset: p.a })}
+          onFile={async (f) => {
+            const p = await pickPicture(f);
+            if (p.preview) URL.revokeObjectURL(p.preview);
+            await sendPhoto({ file: p.blob });
+          }}
+          onClose={() => setChoosing(false)}
+        />
+      )}
       {open && (
         <span className="kid-tools-menu">
-          <button type="button" onClick={picker.open} disabled={save.busy}>Change photo</button>
+          <button type="button" onClick={() => { setOpen(false); setChoosing(true); }} disabled={save.busy}>Change photo</button>
           {hasPagePhoto && (
             <button type="button" disabled={save.busy} onClick={() => void save.run(() => send(path, "child-photo", { child, remove: "1" }, "remove this photo")).then(done)}>
               Use their own photo
@@ -371,19 +386,32 @@ export function KidTools({ path, child, name, hasPagePhoto, removable, follow, b
 }
 
 /** the other parent's photo frame in the block's gutter: an empty slot to fill, or a small Change button on the photo */
-export function PartnerSlot({ path, block, filled, follow }: { path: string; block: string; filled: boolean; follow?: string }) {
+export function PartnerSlot({ path, block, filled, follow, who }: { path: string; block: string; filled: boolean; follow?: string; who?: string }) {
   const save = useSave();
-  const picker = usePicker((f) => void save.run(async () => {
-    const p = await pickPicture(f);
-    if (p.preview) URL.revokeObjectURL(p.preview);
-    await send(path, "parent-photo", { block, file: p.blob }, "save this photo");
-  }));
+  const [choosing, setChoosing] = useState(false);
+  const router = useRouter();
+  const sendPhoto = async (fields: Fields) => {
+    await send(path, "parent-photo", { block, ...fields }, "save this photo");
+    router.refresh();
+  };
   return (
     <>
-      <button type="button" className={filled ? "partner-slot-change" : "partner-slot"} data-drop-parent={block} data-follow={filled ? follow : undefined} onClick={picker.open} disabled={save.busy} title="The other parent's photo">
+      <button type="button" className={filled ? "partner-slot-change" : "partner-slot"} data-drop-parent={block} data-follow={filled ? follow : undefined} onClick={() => setChoosing(true)} disabled={save.busy} title="The other parent's photo">
         {save.busy ? "Saving…" : filled ? "Change" : "+ Their photo"}
       </button>
-      {picker.el}
+      {choosing && (
+        <FamilyPhotoPicker
+          title={who ? `Photo of ${who}` : "The other parent's photo"}
+          who={who}
+          onPick={(p) => sendPhoto({ asset: p.a })}
+          onFile={async (f) => {
+            const p = await pickPicture(f);
+            if (p.preview) URL.revokeObjectURL(p.preview);
+            await sendPhoto({ file: p.blob });
+          }}
+          onClose={() => setChoosing(false)}
+        />
+      )}
       {save.error && <span className="partner-slot-error"><Problem text={save.error} /></span>}
     </>
   );

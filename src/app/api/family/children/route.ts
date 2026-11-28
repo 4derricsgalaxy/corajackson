@@ -15,9 +15,10 @@ import { uploadPicture } from "@/lib/photos/upload";
 // multipart POST, always with `path` (/family/<slug>) and `op`:
 //   block-new    role, name, status, parentPhoto?, childName?, childPhoto?  -> a new block (other parent + first child)
 //   parent       block, role?, name?, status?                               -> change the other parent's words
-//   parent-photo block, file | remove=1                                     -> the other parent's photo
+//   parent-photo block, file | asset | remove=1                             -> the other parent's photo
 //   child-add    block, childName, childPhoto?                              -> a new child at the end of the block
-//   child-photo  child, file | remove=1                                     -> the child's photo on THIS page
+//   child-photo  child, file | asset | remove=1                             -> the child's photo on THIS page
+//                (asset = the id of a picture already in the family's photos: picked in the photo chooser, nothing uploaded)
 //   child-name   child, childName                                           -> the child's full name (their entry)
 //   child-move   child, block (a block key, or "new")                    -> under another parent's group (or a new one)
 //   child-remove child                     -> off this page; their entry is deleted only if it holds nothing else
@@ -113,8 +114,24 @@ export async function POST(req: NextRequest) {
   // Pictures go up FIRST; only then is the entry read, changed and saved, all within a moment - so two saves on this
   // page (a slow photo upload and another change) can't read the same list and wipe out each other's change.
   const pics: Record<string, Pic | undefined> = {};
+  /** a picture already on the site (a portrait, childhood photo or Photos entry), by its Snackbox asset id */
+  const known = async (asset: string, alt: string): Promise<Pic | NextResponse> => {
+    if (!/^asset_[A-Za-z0-9_-]{4,60}$/.test(asset)) return fail("That picture couldn't be found. Reload the page and try again.", 400);
+    const photos = await getPhotos();
+    const images = [...graph.all.flatMap((m) => [m.portrait, m.treePhoto, m.heroImage]), ...photos.map((p) => p.image)];
+    const img = images.find((i) => i?.assetId === asset && i.url);
+    if (!img) return fail("That picture isn't in the family's photos any more. Reload the page and try again.", 404);
+    return { _type: "asset", _ref: asset, alt, url: img.url, ...(img.width && img.height ? { width: img.width, height: img.height } : {}) };
+  };
   const upload = async (field: string, alt: string) => {
     const f = file(field);
+    const asset = field === "file" ? clean(form.get("asset"), 80) : "";
+    if (!f && asset) {
+      const pic = await known(asset, alt);
+      if (pic instanceof NextResponse) return pic;
+      pics[field] = pic;
+      return undefined;
+    }
     if (!f) return undefined;
     const pic = await picture(f, alt);
     if (pic instanceof NextResponse) return pic;

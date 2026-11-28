@@ -9,6 +9,8 @@ import { canCrop, openCrop } from "./CropDialog";
 import { snapshot } from "./snapshot";
 import { designStore, isDirty, useDesignState } from "./store";
 import { failText, plainError, sendForm, sendJson, timeoutSignal } from "@/lib/net";
+import { loadLibrary, type Library } from "@/lib/photos/library";
+import { SizeButtons, useThumbSize } from "@/components/photos/FamilyPhotoPicker";
 
 /**
  * The on-page Design tool (edit mode only). "Design" turns it on for the page you are on:
@@ -46,7 +48,6 @@ function readUnsaved(path: string): { base: Design; design: Design } | null {
 
 type Sel = { kind: "piece"; key: string } | { kind: "added"; id: string } | { kind: "page" } | null;
 type Picked = { src: string; srcset?: string; w?: number | null; h?: number | null; alt?: string; /** Snackbox asset, when known */ asset?: string };
-type Library = { pictures: { t: string; p: string[]; u: string; s?: string; w?: number | null; h?: number | null; a?: string }[]; pages: { path: string; title: string; group: string }[] };
 type Modal = null | { kind: "picture"; purpose: "add" | "replace" | "page" | "person-bg" } | { kind: "copy" } | { kind: "versions" };
 
 const CLIP_KEY = "cj-design-clipboard";
@@ -1381,19 +1382,6 @@ function PersonBackgroundControls({ onPicture, onChange, previous, children }: {
 
 /* ================= dialogs ================= */
 
-let libraryCache: Promise<Library> | null = null;
-const loadLibrary = () =>
-  (libraryCache ??= fetch("/api/design/library", { signal: timeoutSignal(45_000) })
-    .then(async (r) => {
-      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? failText(r.status, "load the family pictures"));
-      return (await r.json()) as Library;
-    })
-    .catch((err) => {
-      // asked again next time (a single network hiccup used to break the picture list until the page was reloaded)
-      libraryCache = null;
-      throw new Error(plainError(err, "load the family pictures"));
-    }));
-
 function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -1421,6 +1409,7 @@ function PicturePicker({ onPick, onClose }: { onPick: (p: Picked) => void; onClo
   const [untagged, setUntagged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [url, setUrl] = useState("");
+  const thumbs = useThumbSize();
   useEffect(() => {
     loadLibrary().then(setLib, (e: Error) => setErr(e.message));
   }, []);
@@ -1468,12 +1457,15 @@ function PicturePicker({ onPick, onClose }: { onPick: (p: Picked) => void; onClo
         <>
           <input className="pd-search" type="search" placeholder="Search by who is in it or by title…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
           {lib && (
-            <label className="pd-check">
-              <input type="checkbox" checked={untagged} onChange={(e) => setUntagged(e.target.checked)} /> Only photos with no one tagged ({untaggedCount})
-            </label>
+            <div className="pd-row">
+              <label className="pd-check pd-grow">
+                <input type="checkbox" checked={untagged} onChange={(e) => setUntagged(e.target.checked)} /> Only photos with no one tagged ({untaggedCount})
+              </label>
+              <SizeButtons size={thumbs.size} choose={thumbs.choose} />
+            </div>
           )}
           {!lib && !err && <p className="pd-hint">Loading pictures…</p>}
-          <div className="pd-grid">
+          <div className="pd-grid" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${thumbs.px}px, 1fr))` }}>
             {matches.map((p) => (
               <button key={p.u} type="button" className="pd-thumb" title={p.p.length ? `${p.t}\nTagged: ${p.p.join(", ")}` : `${p.t}\nNo one tagged`} onClick={() => onPick({ src: p.u, srcset: p.s, w: p.w, h: p.h, alt: p.t, asset: p.a })}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- CMS thumbnail */}
