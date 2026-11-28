@@ -52,8 +52,10 @@ export function SizeButtons({ size, choose }: { size: SizeKey; choose: (k: SizeK
 const tagged = (p: LibraryPicture, who: string) => p.p.some((n) => n === who || n.startsWith(`${who} (`));
 const firstWord = (s: string) => s.split(/\s+/)[0] ?? s;
 
-export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose }: {
+export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose, savesNow = true }: {
   title: string;
+  /** false: the choice is only held (the slot saves it later with its Save button) - the words say "pick", not "save" */
+  savesNow?: boolean;
   /** the person whose photos come first (their full name as on their page) */
   who?: string;
   /** saves the chosen family photo; throws with the reason in plain words */
@@ -129,7 +131,7 @@ export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose }: {
           {/* eslint-disable-next-line @next/next/no-img-element -- CMS thumbnail */}
           <img src={p.u} srcSet={p.s} sizes={`${px * 2}px`} alt="" loading="lazy" style={{ height: `min(${Math.round(px * 1.15)}px, ${px >= 300 ? 100 : 46}vw)` }} />
           <span className="fp-thumb-title">{p.t}</span>
-          {saving === p.u && <span className="fp-thumb-saving">Saving…</span>}
+          {saving === p.u && <span className="fp-thumb-saving">{savesNow ? "Saving…" : "Picked"}</span>}
         </button>
       ))}
     </div>
@@ -155,10 +157,10 @@ export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose }: {
           <input className="fp-search" type="search" placeholder="Search every family photo by name or title…" value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE); }} />
           <label className="fp-file">
             <input type="file" accept={PHOTO_ACCEPT} hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void file(f); }} />
-            {saving === "file" ? "Saving…" : "From my computer / phone"}
+            {saving === "file" ? (savesNow ? "Saving…" : "Getting it ready…") : "From my computer / phone"}
           </label>
         </div>
-        <p className="fp-hint">Click a photo to use it — it&apos;s saved right away.</p>
+        <p className="fp-hint">{savesNow ? <>Click a photo to use it — it&apos;s saved right away.</> : <>Click a photo to pick it, then press Save on the card.</>}</p>
         {err && <p className="fp-err">{err}</p>}
         <div className="fp-body">
           {!lib && !err && <p className="fp-hint">Loading the family photos…</p>}

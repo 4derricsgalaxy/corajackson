@@ -16,7 +16,7 @@ import { uploadPicture } from "@/lib/photos/upload";
 //   block-new    role, name, status, parentPhoto?, childName?, childPhoto?  -> a new block (other parent + first child)
 //   parent       block, role?, name?, status?                               -> change the other parent's words
 //   parent-photo block, file | asset | remove=1                             -> the other parent's photo
-//   child-add    block, childName, childPhoto?                              -> a new child at the end of the block
+//   child-add    block, childName, childPhoto? | childPhotoAsset?          -> a new child at the end of the block
 //   child-photo  child, file | asset | remove=1                             -> the child's photo on THIS page
 //                (asset = the id of a picture already in the family's photos: picked in the photo chooser, nothing uploaded)
 //   child-name   child, childName                                           -> the child's full name (their entry)
@@ -126,7 +126,7 @@ export async function POST(req: NextRequest) {
   };
   const upload = async (field: string, alt: string) => {
     const f = file(field);
-    const asset = field === "file" ? clean(form.get("asset"), 80) : "";
+    const asset = clean(form.get(field === "file" ? "asset" : `${field}Asset`), 80);
     if (!f && asset) {
       const pic = await known(asset, alt);
       if (pic instanceof NextResponse) return pic;

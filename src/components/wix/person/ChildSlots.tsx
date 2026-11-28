@@ -153,25 +153,46 @@ export function KidSlot({ path, block, first }: { path: string; block: string; f
   const photo = usePicked();
   const [name, setName] = useState("");
   const save = useSave();
-  const picker = usePicker((f) => void photo.take(f));
+  // where the photo comes from: the family's photos or this computer/phone (the chooser offers both);
+  // a family photo is held here (asset + its picture) until Save, like a picked file
+  const [choosing, setChoosing] = useState(false);
+  const [family, setFamily] = useState<{ asset: string; url: string }>();
   const ready = name.trim().length > 0 && !photo.getting;
 
   const submit = () =>
     void save
-      .run(() => send(path, "child-add", { block, childName: name.trim(), childPhoto: photo.picked?.blob }, "add this child"))
+      .run(() => send(path, "child-add", { block, childName: name.trim(), childPhoto: family ? undefined : photo.picked?.blob, childPhotoAsset: family?.asset }, "add this child"))
       .then((ok) => {
         if (!ok) return;
         setName("");
         photo.clear();
+        setFamily(undefined);
       });
+  const shown: Picked | undefined = family ? { blob: new Blob(), name: "", preview: family.url } : photo.picked;
 
   const { spot, wide } = useNextSpot();
   const controls = (
     <>
-      <button type="button" className="kid-slot-photo" onClick={picker.open} disabled={save.busy} title="Pick this child's photo">
-        <Thumb picked={photo.picked} getting={photo.getting} label={first ? "+ Child's photo" : "+ Next child"} className="kid-slot-thumb" />
+      <button type="button" className="kid-slot-photo" onClick={() => setChoosing(true)} disabled={save.busy} title="Pick this child's photo: from the family's photos or your computer / phone">
+        <Thumb picked={shown} getting={photo.getting} label={first ? "+ Child's photo" : "+ Next child"} className="kid-slot-thumb" />
       </button>
-      {picker.el}
+      {choosing && (
+        <FamilyPhotoPicker
+          title={name.trim() ? `Photo of ${name.trim()}` : "The new child's photo"}
+          who={name.trim() || undefined}
+          savesNow={false}
+          onPick={async (p) => {
+            if (!p.a) return;
+            photo.clear();
+            setFamily({ asset: p.a, url: p.u });
+          }}
+          onFile={async (f) => {
+            setFamily(undefined);
+            await photo.take(f);
+          }}
+          onClose={() => setChoosing(false)}
+        />
+      )}
       <input
         className="kid-slot-name"
         value={name}
@@ -182,7 +203,7 @@ export function KidSlot({ path, block, first }: { path: string; block: string; f
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && ready) submit(); }}
       />
-      {(name || photo.picked) && (
+      {(name || shown) && (
         <button type="button" className="kid-slot-save" onClick={submit} disabled={!ready || save.busy}>
           {save.busy ? "Saving…" : name.trim() ? "Save" : "Type the name"}
         </button>
