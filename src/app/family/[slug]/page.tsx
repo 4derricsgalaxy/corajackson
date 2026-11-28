@@ -10,7 +10,7 @@ import { FooterLabel, PageNav } from "@/components/wix/WixNav";
 import { PhotoSlider, type SliderPhoto } from "@/components/wix/PhotoSlider";
 import type { DropChoices } from "@/components/photos/DropChooser";
 import { PhotoDrop } from "@/components/photos/PhotoDrop";
-import { ChildrenStart } from "@/components/wix/person/ChildSlots";
+import { ChildrenFit, ChildrenStart, PortraitTools } from "@/components/wix/person/ChildSlots";
 import { PersonChildren } from "@/components/wix/person/PersonChildren";
 import { PersonFacts } from "@/components/wix/person/PersonFacts";
 import { PersonPortrait } from "@/components/wix/person/PersonPortrait";
@@ -139,6 +139,8 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
       {/* edit mode: drop photos anywhere on the page (or press Add photos) to add them to this person's Memories */}
       {editing && <PhotoDrop target={{ kind: "person", id: person._id, name: person.title, first: firstName(person) }} choices={choices} />}
       {slotted && solo && <ChildrenStart path={path} first={firstName(person)} />}
+      {/* (pages with children get this from their Children list) keeps the portrait's Change photo on a portrait moved with Design */}
+      {slotted && solo && <ChildrenFit />}
 
       <WixCanvas path={path} minHeight={560} className="wix-person">
         {/* no children: the standard "solo" page modeled on Emrick's (big portrait toward the middle, no Children column) */}
@@ -166,6 +168,7 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
               <h1 className="wix-h1 wix-person-title" {...editableField(person._id, "title")} {...t("name")}>{person.title}</h1>
               {/* portrait + facts float; the quote sits under the portrait and wraps around a tall fact column */}
               <div className="wix-person-bio" {...t("bio-block", quoteStyle(settings), "Portrait, facts and write-up")}>
+                {slotted && <PortraitTools path={path} name={stegaClean(person.title) as string} />}
                 <div className="wix-person-portrait" {...editableField(person._id, "portrait")} {...t("portrait")}>
                   <PersonPortrait image={person.portrait} name={person.title} width={solo ? 243 : 160} height={solo ? 327 : 215} priority />
                 </div>

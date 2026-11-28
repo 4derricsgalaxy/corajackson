@@ -1516,3 +1516,9 @@ html.pd-editing .wix-tree-name { opacity: 1; pointer-events: auto; } /* hover-on
   .fp-tools { flex-direction: column; }
   .fp-file { justify-content: center; }
 }
+/* edit mode: "Change photo" on the person's own main photo - a 0-high block just before the portrait, so nothing moves */
+.portrait-tools { display: block; position: relative; height: 0; z-index: 4; }
+.portrait-tools-open { position: absolute; top: 6px; left: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 13px; background: #2f6fedde; color: #fff; font: 12px/1 system-ui, sans-serif; box-shadow: 0 1px 4px #0006; cursor: pointer; white-space: nowrap; }
+.portrait-tools-open:hover { background: #2f6fed; }
+html.pd-editing .portrait-tools { display: none; }
+@media (pointer: coarse) { .portrait-tools-open { height: 34px; border-radius: 17px; font-size: 14px; } }

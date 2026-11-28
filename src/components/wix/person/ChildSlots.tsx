@@ -385,6 +385,37 @@ export function KidTools({ path, child, name, hasPagePhoto, removable, follow, b
   );
 }
 
+/** edit mode: a small "Change photo" button on the person's own main photo (top-left corner) -> the family photo chooser.
+ *  It sits in a 0-high block placed just before the portrait, so it takes no room and the page lays out as before. */
+export function PortraitTools({ path, name }: { path: string; name: string }) {
+  const [choosing, setChoosing] = useState(false);
+  const router = useRouter();
+  const sendPhoto = async (fields: Fields) => {
+    await send(path, "portrait", fields, "change the main photo");
+    router.refresh();
+  };
+  return (
+    <span className="portrait-tools">
+      <button type="button" className="portrait-tools-open" data-follow="portrait" onClick={() => setChoosing(true)} title={`Change ${name}'s main photo`}>
+        ✎ Change photo
+      </button>
+      {choosing && (
+        <FamilyPhotoPicker
+          title={`${name}'s main photo`}
+          who={name}
+          onPick={(p) => sendPhoto({ asset: p.a })}
+          onFile={async (f) => {
+            const p = await pickPicture(f);
+            if (p.preview) URL.revokeObjectURL(p.preview);
+            await sendPhoto({ file: p.blob });
+          }}
+          onClose={() => setChoosing(false)}
+        />
+      )}
+    </span>
+  );
+}
+
 /** the other parent's photo frame in the block's gutter: an empty slot to fill, or a small Change button on the photo */
 export function PartnerSlot({ path, block, filled, follow, who }: { path: string; block: string; filled: boolean; follow?: string; who?: string }) {
   const save = useSave();

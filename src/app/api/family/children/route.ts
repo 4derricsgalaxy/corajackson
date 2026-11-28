@@ -23,6 +23,7 @@ import { uploadPicture } from "@/lib/photos/upload";
 //   child-move   child, block (a block key, or "new")                    -> under another parent's group (or a new one)
 //   child-remove child                     -> off this page; their entry is deleted only if it holds nothing else
 //   block-remove block                     -> a block with no children left
+//   portrait     file | asset                -> this person's own main photo (the big one at the top of their page)
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -146,6 +147,7 @@ export async function POST(req: NextRequest) {
       : op === "child-add" ? (childName ? await upload("childPhoto", childName) : undefined)
       : op === "parent-photo" && !removing ? await upload("file", "")
       : op === "child-photo" && !removing ? await upload("file", graph.byId.get(childId)?.title ?? "")
+      : op === "portrait" ? await upload("file", person.title)
       : undefined;
     if (refused) return refused;
   }
@@ -331,6 +333,13 @@ export async function POST(req: NextRequest) {
       found.block.children = (found.block.children ?? []).filter((k) => k !== found.kid);
       error = await saveList(`Removed ${node?.title ?? childId} from ${who}'s Children (entry deleted)`, [childId]);
     }
+  } else if (op === "portrait") {
+    // a new picture: any crop set on the old one is dropped with it
+    if (!pics.file) return fail("No picture was received.", 400);
+    error = await mutate(editor, [
+      { patch: { id: person._id, set: { portrait: { ...pics.file, alt: person.title } } } },
+      logMutation(editor, { tool, page: path, entries: [person._id], detail: `New main photo on ${who}'s page` }),
+    ], tool);
   } else return fail("Unknown change.", 400);
 
   if (error) return fail(error, 502);
