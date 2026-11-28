@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { failText, plainError, sendForm } from "@/lib/net";
-import { HeicDecodeError, MAX_RAW_BYTES, PHOTO_ACCEPT, isHeicFile, preparePhoto } from "@/lib/photos/prepare";
+import { HeicDecodeError, MAX_RAW_BYTES, isHeicFile, preparePhoto } from "@/lib/photos/prepare";
 import { FamilyPhotoPicker } from "@/components/photos/FamilyPhotoPicker";
 
 /**
@@ -93,25 +93,6 @@ function useSave() {
     }
   };
   return { busy, error, run };
-}
-
-/** a hidden file input and the function that opens it */
-function usePicker(onFile: (f: File) => void) {
-  const input = useRef<HTMLInputElement>(null);
-  const el = (
-    <input
-      ref={input}
-      type="file"
-      accept={PHOTO_ACCEPT}
-      hidden
-      onChange={(e) => {
-        const f = e.target.files?.[0];
-        e.target.value = "";
-        if (f) onFile(f);
-      }}
-    />
-  );
-  return { open: () => input.current?.click(), el };
 }
 
 /** a picture held in the slot until Save: picking it turns it upright and shows it */
@@ -524,6 +505,43 @@ export function ParentEdit({ path, block, role, name, status, empty, canRemove, 
   );
 }
 
+/** a photo held on a card until Save, picked in the family photo chooser: one of the family's photos (`asset`)
+ *  or a picture from this computer/phone (`picked.blob`) */
+function useHeldPhoto(title: () => string, who: () => string | undefined) {
+  const file = usePicked();
+  const [choosing, setChoosing] = useState(false);
+  const [family, setFamily] = useState<{ asset: string; url: string }>();
+  const shown: Picked | undefined = family ? { blob: new Blob(), name: "", preview: family.url } : file.picked;
+  const el = choosing ? (
+    <FamilyPhotoPicker
+      title={title()}
+      who={who()}
+      savesNow={false}
+      onPick={async (p) => {
+        if (!p.a) return;
+        file.clear();
+        setFamily({ asset: p.a, url: p.u });
+      }}
+      onFile={async (f) => {
+        setFamily(undefined);
+        await file.take(f);
+      }}
+      onClose={() => setChoosing(false)}
+    />
+  ) : null;
+  return {
+    shown,
+    /** what Save sends: the uploaded picture, or the family photo's id */
+    blob: family ? undefined : file.picked?.blob,
+    asset: family?.asset,
+    getting: file.getting,
+    error: file.error,
+    open: () => setChoosing(true),
+    el,
+    clear: () => { file.clear(); setFamily(undefined); },
+  };
+}
+
 /**
  * A new block: the other parent (photo, name, status) + the first child, saved together. On a page that has
  * children it waits as one dashed "+ Children with another parent" line; Cancel folds it away again.
@@ -534,13 +552,11 @@ export function NewBlock({ path, starter, onCancel, follow }: { path: string; st
   const [name, setName] = useState("");
   const [status, setStatus] = useState("");
   const [kid, setKid] = useState("");
-  const parentPhoto = usePicked();
-  const kidPhoto = usePicked();
-  const parentPicker = usePicker((f) => void parentPhoto.take(f));
-  const kidPicker = usePicker((f) => void kidPhoto.take(f));
+  const parentPhoto = useHeldPhoto(() => (name.trim() ? `Photo of ${name.trim()}` : "The other parent's photo"), () => name.trim() || undefined);
+  const kidPhoto = useHeldPhoto(() => (kid.trim() ? `Photo of ${kid.trim()}` : "The child's photo"), () => kid.trim() || undefined);
   const save = useSave();
-  const hasSomething = Boolean(kid.trim() || name.trim() || role || parentPhoto.picked);
-  const tooBig = (parentPhoto.picked?.blob.size ?? 0) + (kidPhoto.picked?.blob.size ?? 0) > MAX_RAW_BYTES;
+  const hasSomething = Boolean(kid.trim() || name.trim() || role || parentPhoto.shown);
+  const tooBig = (parentPhoto.blob?.size ?? 0) + (kidPhoto.blob?.size ?? 0) > MAX_RAW_BYTES;
 
   if (!open) {
     return (
@@ -560,8 +576,8 @@ export function NewBlock({ path, starter, onCancel, follow }: { path: string; st
     void save
       .run(() =>
         send(path, "block-new", {
-          role, name: name.trim(), status: status.trim(), parentPhoto: parentPhoto.picked?.blob,
-          childName: kid.trim(), childPhoto: kid.trim() ? kidPhoto.picked?.blob : undefined,
+          role, name: name.trim(), status: status.trim(), parentPhoto: parentPhoto.blob, parentPhotoAsset: parentPhoto.asset,
+          childName: kid.trim(), childPhoto: kid.trim() ? kidPhoto.blob : undefined, childPhotoAsset: kid.trim() ? kidPhoto.asset : undefined,
         }, "save the children"),
       )
       .then((ok) => {
@@ -579,16 +595,16 @@ export function NewBlock({ path, starter, onCancel, follow }: { path: string; st
         <ParentFields role={role} name={name} status={status} onRole={setRole} onName={setName} onStatus={setStatus} disabled={save.busy} />
       </div>
       <div className="wix-person-group-body">
-        <button type="button" className="partner-slot partner-slot-picked" onClick={parentPicker.open} disabled={save.busy} title="The other parent's photo">
-          <Thumb picked={parentPhoto.picked} getting={parentPhoto.getting} label="+ Their photo" className="partner-slot-thumb" />
+        <button type="button" className="partner-slot partner-slot-picked" onClick={parentPhoto.open} disabled={save.busy} title="The other parent's photo: from the family's photos or your computer / phone">
+          <Thumb picked={parentPhoto.shown} getting={parentPhoto.getting} label="+ Their photo" className="partner-slot-thumb" />
         </button>
-        {parentPicker.el}
+        {parentPhoto.el}
         <ul className="wix-person-kids">
           <li className="kid-slot">
-            <button type="button" className="kid-slot-photo" onClick={kidPicker.open} disabled={save.busy} title="Pick the child's photo">
-              <Thumb picked={kidPhoto.picked} getting={kidPhoto.getting} label="+ Child's photo" className="kid-slot-thumb" />
+            <button type="button" className="kid-slot-photo" onClick={kidPhoto.open} disabled={save.busy} title="Pick the child's photo: from the family's photos or your computer / phone">
+              <Thumb picked={kidPhoto.shown} getting={kidPhoto.getting} label="+ Child's photo" className="kid-slot-thumb" />
             </button>
-            {kidPicker.el}
+            {kidPhoto.el}
             <input className="kid-slot-name" value={kid} placeholder="Child's full name" aria-label="Child's full name" maxLength={120} onChange={(e) => setKid(e.target.value)} disabled={save.busy} />
           </li>
         </ul>
@@ -599,7 +615,7 @@ export function NewBlock({ path, starter, onCancel, follow }: { path: string; st
         </button>
         <button type="button" onClick={cancel} disabled={save.busy}>Cancel</button>
         {tooBig && <span className="kid-slot-hint">These two photos are too big together: save with one, then add the other.</span>}
-        {!tooBig && kidPhoto.picked && !kid.trim() && <span className="kid-slot-hint">Type the child&apos;s name to save their photo.</span>}
+        {!tooBig && kidPhoto.shown && !kid.trim() && <span className="kid-slot-hint">Type the child&apos;s name to save their photo.</span>}
       </p>
       <Problem text={parentPhoto.error || kidPhoto.error || save.error} />
     </div>
