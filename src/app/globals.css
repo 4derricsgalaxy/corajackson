@@ -606,6 +606,13 @@ html.pd-editing .parent-slot-open, html.pd-editing .parent-slot-form, html.pd-ed
   padding: 0;
 }
 .wix-slider-track > li { flex: none; scroll-snap-align: start; }
+/* edit mode: "✕ Remove from Memories" on each photo (takes it off this page only) */
+.wix-slider-track > li:has(.wix-slider-remove) { position: relative; }
+.wix-slider-remove { position: absolute; top: 4px; right: 4px; z-index: 2; width: 26px; height: 26px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: #c62828; color: #fff; font: 700 13px/1 system-ui, sans-serif; cursor: pointer; box-shadow: 0 1px 4px #0006; }
+.wix-slider-remove:hover:not(:disabled) { background: #a31515; transform: scale(1.1); }
+.wix-slider-remove:disabled { cursor: wait; opacity: .7; }
+@media (pointer: coarse) { .wix-slider-remove { width: 32px; height: 32px; font-size: 15px; } }
+html.pd-editing .wix-slider-remove { display: none !important; }
 .wix-slider-thumb {
   position: relative;
   display: block;

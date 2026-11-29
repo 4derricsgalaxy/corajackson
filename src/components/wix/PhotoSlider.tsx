@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import { failText, plainError, sendForm } from "@/lib/net";
 import { editableField } from "@/lib/cms/sdk";
 import { cropAttr, cropItemAttr, type ImageCrop } from "@/lib/content/crop";
 import { useSwipe } from "./useSwipe";
@@ -25,6 +27,8 @@ export interface SliderPhoto {
   edit?: { docId: string; field: string };
   /** which item of a list field the picture is ("gallery:2"), so the Crop tool can crop it */
   cropItem?: string;
+  /** edit mode: what "Remove from Memories" takes off ("photo:<entry id>" untags, "gallery:<asset id>"); none = no button */
+  remove?: string;
 }
 
 const editAttrs = (p: SliderPhoto) => (p.edit ? editableField(p.edit.docId, p.edit.field) : {});
@@ -45,7 +49,39 @@ function Chevron({ dir }: { dir: "prev" | "next" }) {
 }
 
 /** The original Wix "slider gallery": a strip of square thumbs with chevrons, plus a simple lightbox. */
-export function PhotoSlider({ photos, label = "Photos", piece }: { photos: SliderPhoto[]; label?: string; piece?: object }) {
+export function PhotoSlider({ photos: all, label = "Photos", piece, removeFrom }: {
+  photos: SliderPhoto[];
+  label?: string;
+  piece?: object;
+  /** edit mode, on a page the editor may change: each photo gets "✕ Remove from Memories" (takes it off this page only) */
+  removeFrom?: { id: string; first: string };
+}) {
+  const router = useRouter();
+  // photos taken off this page (hidden at once; the page reloads its list after)
+  const [gone, setGone] = useState<string[]>([]);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const photos = gone.length ? all.filter((p) => !gone.includes(p.key)) : all;
+  const takeOff = async (p: SliderPhoto) => {
+    if (!removeFrom || !p.remove || removing) return;
+    if (!window.confirm(`Take this photo off ${removeFrom.first}'s Memories?
+
+The photo itself is NOT deleted: it stays in the family's photos and on anyone else's page.`)) return;
+    setRemoving(p.key);
+    try {
+      const form = new FormData();
+      form.set("person", removeFrom.id);
+      form.set("item", p.remove);
+      const res = await sendForm("/api/photos/remove", form);
+      const out = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !out.ok) throw new Error(out.error ?? failText(res.status, "remove this photo"));
+      setGone((g) => [...g, p.key]);
+      router.refresh();
+    } catch (err) {
+      window.alert(plainError(err, "remove this photo"));
+    } finally {
+      setRemoving(null);
+    }
+  };
   const windowRef = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
@@ -141,6 +177,19 @@ export function PhotoSlider({ photos, label = "Photos", piece }: { photos: Slide
                   {...editAttrs(p)}
                 />
               </button>
+              {removeFrom && p.remove && (
+                <button
+                  type="button"
+                  className="wix-slider-remove"
+                  disabled={removing !== null}
+                  aria-busy={removing === p.key}
+                  title={`Remove from ${removeFrom.first}'s Memories (the photo itself is kept)`}
+                  aria-label={`Remove this photo from ${removeFrom.first}'s Memories`}
+                  onClick={() => void takeOff(p)}
+                >
+                  {removing === p.key ? "…" : "✕"}
+                </button>
+              )}
             </li>
           ))}
         </ul>
