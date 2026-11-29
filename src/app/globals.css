@@ -316,7 +316,7 @@ body {
    instead of colliding with them */
 .wix-person-bio { width: 293px; margin: 14px 0 0 1px; }
 .wix-person-bio::after { content: ""; display: block; clear: both; }
-.wix-person-portrait { float: left; margin: 0 -8px 13px 0; line-height: 0; } /* -8px: lets the 141px fact float sit beside it */
+.wix-person-portrait { float: left; margin: 0 -8.5px 13px 0; line-height: 0; } /* -8.5px: lets the 141px fact float sit beside it with half a pixel to spare (at exactly -8px, browser zoom 80%/90% rounded the pair 1px too wide and the facts dropped under the portrait). Not more: some saved Designs rely on facts that drop. The facts float RIGHT, so this moves nothing. */
 .wix-person-photo { object-fit: cover; color: rgba(255, 255, 255, 0.7); font: 400 10px/1.2 Arial, Helvetica, sans-serif; }
 .wix-person-portrait .wix-person-photo { width: 160px; height: 215px; }
 
