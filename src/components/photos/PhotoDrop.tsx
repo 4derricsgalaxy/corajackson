@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { failText, plainError, sendForm } from "@/lib/net";
 import { DropChooser, type DropChoices, type DropHint } from "./DropChooser";
+import { FamilyPhotoPicker } from "./FamilyPhotoPicker";
 import { HeicDecodeError, MAX_RAW_BYTES, PHOTO_ACCEPT, isHeicFile, looksLikePicture, preparePhoto, titleFromFileName } from "@/lib/photos/prepare";
 
 /**
@@ -39,13 +40,21 @@ const STATUS_TEXT: Record<Status, string> = {
   error: "Not added",
 };
 
-export function PhotoDrop({ target, choices }: { target: PhotoTarget; choices?: DropChoices }) {
+export function PhotoDrop({ target, choices, have }: {
+  target: PhotoTarget;
+  choices?: DropChoices;
+  /** a person's page: the Snackbox asset ids already in their Memories (Add photos opens the family photo chooser) */
+  have?: string[];
+}) {
   const router = useRouter();
   const [items, setItems] = useState<Item[]>([]);
   // photos waiting for "what is this photo?" (only with `choices`)
   const [ask, setAsk] = useState<{ id: number; files: File[]; hint?: DropHint } | null>(null);
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
+  // a person's page: Add photos opens the family photo chooser (family photos, or from the computer / phone)
+  const [choosing, setChoosing] = useState(false);
+  const pickedAny = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const depth = useRef(0);
   const where = target.kind === "person" ? `${target.first}'s Memories` : `the ${target.name} album`;
@@ -192,13 +201,41 @@ export function PhotoDrop({ target, choices }: { target: PhotoTarget; choices?: 
     };
   }, [addFiles, choices]);
 
+  // the picked files go the same way as before: asked about first (with `choices`), else straight to Memories
+  const takeFiles = (files: File[]) => {
+    if (choices && files.length) setAsk({ id: Date.now(), files });
+    else void addFiles(files);
+  };
+  const pickFamily = async (p: { a?: string }) => {
+    if (target.kind !== "person" || !p.a) throw new Error("This picture can't be added.");
+    const form = new FormData();
+    form.set("person", target.id);
+    form.set("asset", p.a);
+    let res: Response;
+    try {
+      res = await sendForm("/api/photos/add", form);
+    } catch (err) {
+      throw new Error(plainError(err, "add this photo"));
+    }
+    const out = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; already?: boolean };
+    if (!res.ok || !out.ok) throw new Error(out.error ?? failText(res.status, "add this photo"));
+    if (out.already) return "Already in Memories";
+    pickedAny.current = true;
+    return "Added";
+  };
+
   const finished = !busy && items.length > 0;
   const done = items.filter((i) => i.status === "done").length;
   const failed = items.filter((i) => i.status === "error").length;
 
   return (
     <>
-      <button type="button" className="pd-ui photo-add-launch" onClick={() => input.current?.click()} title={`Add photos to ${where}. You can also drag photos onto the page.`}>
+      <button
+        type="button"
+        className="pd-ui photo-add-launch"
+        onClick={() => (target.kind === "person" ? setChoosing(true) : input.current?.click())}
+        title={`Add photos to ${where}: from the family's photos or your computer / phone. You can also drag photos onto the page.`}
+      >
         <span aria-hidden>＋</span> <strong>Add photos</strong>
       </button>
       <input
@@ -210,10 +247,27 @@ export function PhotoDrop({ target, choices }: { target: PhotoTarget; choices?: 
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
           e.target.value = "";
-          if (choices && files.length) setAsk({ id: Date.now(), files });
-          else void addFiles(files);
+          takeFiles(files);
         }}
       />
+
+      {choosing && target.kind === "person" && (
+        <FamilyPhotoPicker
+          title={`Add photos to ${target.first}'s Memories`}
+          who={target.name}
+          many
+          skip={have}
+          onPick={pickFamily}
+          onFiles={takeFiles}
+          onClose={() => {
+            setChoosing(false);
+            if (pickedAny.current) {
+              pickedAny.current = false;
+              router.refresh();
+            }
+          }}
+        />
+      )}
 
       {over && (
         <div className="pd-ui photo-drop-zone" aria-hidden>

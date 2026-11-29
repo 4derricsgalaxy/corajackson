@@ -1505,6 +1505,9 @@ html.pd-editing .wix-tree-name { opacity: 1; pointer-events: auto; } /* hover-on
 .fp-thumb img { width: 100%; object-fit: contain; border-radius: 5px; background: #1a1a1a; }
 .fp-thumb-title { font-size: 12px; line-height: 1.25; color: #444; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .fp-thumb-saving { position: absolute; inset: 4px; display: grid; place-items: center; border-radius: 5px; background: rgb(47 111 237 / .75); color: #fff; font-weight: 600; }
+.fp-thumb:has(.fp-thumb-added) { cursor: default; opacity: 1; border-color: #1f9d55; }
+.fp-thumb-added { background: rgb(31 157 85 / .72); }
+.fp-done { height: 32px; padding: 0 16px; border: 0; border-radius: 6px; background: #2f6fed; color: #fff; font: 600 14px system-ui, sans-serif; cursor: pointer; }
 .fp-more { display: block; margin: 14px auto 0; height: 36px; padding: 0 18px; border: 1px solid #c9d5f3; border-radius: 6px; background: #f3f6fd; color: #1d4fc4; cursor: pointer; }
 .pd-ui .fp-sizes button { color: #1d4fc4; }
 .pd-ui .fp-sizes button[aria-pressed="true"] { color: #fff; }

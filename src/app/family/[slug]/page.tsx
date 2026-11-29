@@ -83,6 +83,8 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
   (person.gallery ?? []).forEach((img, i) => add(`g${i}`, img, { docId: person._id, field: "gallery" }, img.alt || undefined, `gallery:${i}`));
   tagged.forEach((p) => add(p._id, p.image, { docId: p._id, field: "" }, p.caption || p.title || undefined));
 
+  // the pictures already in Memories (Add photos' family photo chooser leaves them out)
+  const have = editing ? [...new Set([...(person.gallery ?? []).map((g) => g?.assetId), ...tagged.map((p) => p.image.assetId)].filter((a): a is string => Boolean(a)))] : undefined;
   // a dropped photo is asked about first: a memory, a child's photo or the other parent's (the list's blocks and children)
   const plain = (v?: string | null) => stegaClean(v ?? "") as string;
   const choices: DropChoices | undefined = slotted
@@ -137,7 +139,7 @@ export default async function PersonPage({ params }: { params: Promise<{ slug: s
     <div className="wix-person-wrap" data-sbx-page={PROJECT} {...editablePage(pageDocuments)}>
       <Link href={up.href} className="wix-side-tab wix-person-side-tab" {...w("side-tab", up.label, "Side tab")} />
       {/* edit mode: drop photos anywhere on the page (or press Add photos) to add them to this person's Memories */}
-      {editing && <PhotoDrop target={{ kind: "person", id: person._id, name: person.title, first: firstName(person) }} choices={choices} />}
+      {editing && <PhotoDrop target={{ kind: "person", id: person._id, name: plain(person.title), first: firstName(person) }} choices={choices} have={have} />}
       {slotted && solo && <ChildrenStart path={path} first={firstName(person)} />}
       {/* (pages with children get this from their Children list) keeps the portrait's Change photo on a portrait moved with Design */}
       {slotted && solo && <ChildrenFit />}

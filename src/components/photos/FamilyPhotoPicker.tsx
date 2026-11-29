@@ -52,16 +52,22 @@ export function SizeButtons({ size, choose }: { size: SizeKey; choose: (k: SizeK
 const tagged = (p: LibraryPicture, who: string) => p.p.some((n) => n === who || n.startsWith(`${who} (`));
 const firstWord = (s: string) => s.split(/\s+/)[0] ?? s;
 
-export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose, savesNow = true }: {
+export function FamilyPhotoPicker({ title, who, onPick, onFile, onFiles, onClose, savesNow = true, many = false, skip }: {
   title: string;
+  /** several photos, one click each (Memories): the chooser stays open and each picked photo is marked "Added" */
+  many?: boolean;
+  /** Snackbox asset ids not offered (already in this person's Memories) */
+  skip?: string[];
+  /** with `many`: the pictures chosen from the computer or phone (several at once); the chooser closes */
+  onFiles?: (files: File[]) => void;
   /** false: the choice is only held (the slot saves it later with its Save button) - the words say "pick", not "save" */
   savesNow?: boolean;
   /** the person whose photos come first (their full name as on their page) */
   who?: string;
-  /** saves the chosen family photo; throws with the reason in plain words */
-  onPick: (picture: LibraryPicture) => Promise<void>;
+  /** saves the chosen family photo; throws with the reason in plain words (with `many`: may answer the badge text) */
+  onPick: (picture: LibraryPicture) => Promise<void | string>;
   /** saves a picture from the computer or phone */
-  onFile: (file: File) => Promise<void>;
+  onFile?: (file: File) => Promise<void>;
   onClose: () => void;
 }) {
   const [lib, setLib] = useState<Library | null>(null);
@@ -69,6 +75,8 @@ export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose, savesNo
   const [q, setQ] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [saving, setSaving] = useState<string | null>(null);
+  // with `many`: url -> "Added" (or "Already in Memories")
+  const [added, setAdded] = useState<Record<string, string>>({});
   const { size, px, choose } = useThumbSize();
   const busy = saving !== null;
 
@@ -82,7 +90,8 @@ export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose, savesNo
   }, [busy, onClose]);
 
   // only pictures that can be put on a page (a known Snackbox asset), each once
-  const pictures = useMemo(() => (lib?.pictures ?? []).filter((p) => p.a), [lib]);
+  const pictures = useMemo(() => (lib?.pictures ?? []).filter((p) => p.a && !skip?.includes(p.a)), [lib, skip]);
+  const skipped = useMemo(() => (skip?.length ? (lib?.pictures ?? []).filter((p) => p.a && skip.includes(p.a)).length : 0), [lib, skip]);
   const theirs = useMemo(() => (who ? pictures.filter((p) => tagged(p, who)) : []), [pictures, who]);
   const found = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -92,11 +101,16 @@ export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose, savesNo
   const rest = useMemo(() => pictures.filter((p) => !theirs.includes(p)), [pictures, theirs]);
 
   const pick = async (p: LibraryPicture) => {
-    if (busy) return;
+    if (busy || added[p.u]) return;
     setSaving(p.u);
     setErr("");
     try {
-      await onPick(p);
+      const said = await onPick(p);
+      if (many) {
+        setAdded((a) => ({ ...a, [p.u]: said || "Added" }));
+        setSaving(null);
+        return;
+      }
       onClose();
     } catch (e) {
       setErr((e as Error).message || "Couldn't save this photo.");
@@ -104,7 +118,7 @@ export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose, savesNo
     }
   };
   const file = async (f?: File) => {
-    if (!f || busy) return;
+    if (!f || busy || !onFile) return;
     setSaving("file");
     setErr("");
     try {
@@ -123,7 +137,7 @@ export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose, savesNo
           key={p.u}
           type="button"
           className="fp-thumb"
-          disabled={busy}
+          disabled={busy || Boolean(added[p.u])}
           aria-busy={saving === p.u}
           title={p.p.length ? `${p.t}\nTagged: ${p.p.join(", ")}` : p.t}
           onClick={() => void pick(p)}
@@ -131,7 +145,8 @@ export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose, savesNo
           {/* eslint-disable-next-line @next/next/no-img-element -- CMS thumbnail */}
           <img src={p.u} srcSet={p.s} sizes={`${px * 2}px`} alt="" loading="lazy" style={{ height: `min(${Math.round(px * 1.15)}px, ${px >= 300 ? 100 : 46}vw)` }} />
           <span className="fp-thumb-title">{p.t}</span>
-          {saving === p.u && <span className="fp-thumb-saving">{savesNow ? "Saving…" : "Picked"}</span>}
+          {saving === p.u && <span className="fp-thumb-saving">{many ? "Adding…" : savesNow ? "Saving…" : "Picked"}</span>}
+          {added[p.u] && <span className="fp-thumb-saving fp-thumb-added">✓ {added[p.u]}</span>}
         </button>
       ))}
     </div>
@@ -151,16 +166,29 @@ export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose, savesNo
         <div className="fp-head">
           <strong>{title}</strong>
           <SizeButtons size={size} choose={choose} />
+          {many && <button type="button" className="fp-done" onClick={onClose} disabled={busy}>Done</button>}
           <button type="button" className="fp-close" onClick={onClose} disabled={busy} aria-label="Close">✕</button>
         </div>
         <div className="fp-tools">
           <input className="fp-search" type="search" placeholder="Search every family photo by name or title…" value={q} onChange={(e) => { setQ(e.target.value); setShown(PAGE); }} />
           <label className="fp-file">
-            <input type="file" accept={PHOTO_ACCEPT} hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void file(f); }} />
+            {onFiles ? (
+              <input type="file" accept={PHOTO_ACCEPT} multiple hidden disabled={busy} onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; if (fs.length) { onFiles(fs); onClose(); } }} />
+            ) : (
+              <input type="file" accept={PHOTO_ACCEPT} hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void file(f); }} />
+            )}
             {saving === "file" ? (savesNow ? "Saving…" : "Getting it ready…") : "From my computer / phone"}
           </label>
         </div>
-        <p className="fp-hint">{savesNow ? <>Click a photo to use it — it&apos;s saved right away.</> : <>Click a photo to pick it, then press Save on the card.</>}</p>
+        <p className="fp-hint">
+          {many ? (
+            <>Click each photo you want — it&apos;s added right away. Press Done when you&apos;re finished.{skipped > 0 && <> ({skipped} photo{skipped > 1 ? "s are" : " is"} already in Memories and not shown.)</>}</>
+          ) : savesNow ? (
+            <>Click a photo to use it — it&apos;s saved right away.</>
+          ) : (
+            <>Click a photo to pick it, then press Save on the card.</>
+          )}
+        </p>
         {err && <p className="fp-err">{err}</p>}
         <div className="fp-body">
           {!lib && !err && <p className="fp-hint">Loading the family photos…</p>}
@@ -173,7 +201,7 @@ export function FamilyPhotoPicker({ title, who, onPick, onFile, onClose, savesNo
           )}
           {lib && !found && (
             <>
-              {who && (
+              {who && (!many || theirs.length > 0) && (
                 <>
                   <h3>Photos of {firstWord(who)} ({theirs.length})</h3>
                   {theirs.length ? grid(theirs) : <p className="fp-hint">No photos are tagged with {firstWord(who)} yet — search below or use one from your computer.</p>}
