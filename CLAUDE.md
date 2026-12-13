@@ -36,7 +36,7 @@ Family members edit the site at the same time as you, and the owner is tired of 
 ## 5. Snackbox gotchas
 - Images inside list items (`families`, `gallery`) are stored as `{_type, _ref, url, ...}`. Include the `url` or the site can't show them. List items need a `_key`. References in lists are bare `{_ref}`.
 - Publishing refreshes the live page within seconds. Deleting a document does NOT (pages also refresh on their own every hour).
-- `query` caps results silently: pass `limit: 200` or more when you need everything.
+- `query` returns results in PAGES (about 26 people per page). If the result says `complete: false`, repeat the same query with `offset` = `nextOffset` until `complete: true`. Otherwise you'll see only part of the family (there are about 129 people) and wrongly decide the rest don't exist.
 - Never use `invite_client` on family members (it switches them to role `client`). No MCP tool can resend an invite email to an existing account.
 - Snackbox sometimes has outages (500 errors, or empty results only on queries with `include`). Don't do bulk work, and never deploy, while it is failing.
 - Upload a picture with `upload_asset_from_url` (it needs a public web link), then patch the field. CMS ingest ignores EXIF rotation: fix sideways phone photos first.
